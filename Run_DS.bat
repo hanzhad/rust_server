@@ -3,7 +3,6 @@
 
 cd /d "%~dp0\rustds"
 
-:: Мы добавляем пароль прямо сюда, чтобы сервер не мог его проигнорировать
 RustDedicated.exe -batchmode -nographics ^
  +server.identity "build_server" ^
  +server.secure 0 ^
@@ -15,6 +14,6 @@ RustDedicated.exe -batchmode -nographics ^
  -logFile "logs.txt"
 
 echo.
-echo Сервер закрыт. Перезапуск через 10 секунд...
+echo Server closed! Restart in 10 sec...
 timeout /t 10
 goto start

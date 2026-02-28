@@ -1,7 +1,5 @@
-# Игнорировать всё
 *
 
-# Не игнорировать важные файлы
 !Run_DS.bat
 !update_script.txt
 !rustds/
@@ -15,7 +13,6 @@
 !rustds/server/build_server/cfg/
 !rustds/server/build_server/cfg/server.cfg
 
-# Внутри rustds/ нужно игнорировать всё, кроме путей к нужным файлам
 rustds/*
 !rustds/steam_appid.txt
 !rustds/oxide/
@@ -33,7 +30,6 @@ rustds/server/build_server/*
 rustds/server/build_server/cfg/*
 !rustds/server/build_server/cfg/server.cfg
 
-# Также не игнорировать конфиги IDEA, чтобы они не скрылись
 !.idea/
 !.idea/**
 /.idea/
