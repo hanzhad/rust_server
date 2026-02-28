@@ -1,0 +1,192 @@
+using System.Collections.Generic;
+using UnityEngine;
+using System.Linq;
+using Facepunch;
+
+namespace Oxide.Plugins
+{
+    [Info("UltimateBuilder", "Hezzl & Gemini", "10.9.0")]
+    class UltimateBuilder : RustPlugin
+    {
+        private HashSet<string> _cachedIngredients = new HashSet<string>();
+        private Dictionary<ulong, BaseEntity> _playerBenches = new Dictionary<ulong, BaseEntity>();
+        private string _benchPrefab = "assets/prefabs/deployable/tier 3 workbench/workbench3.deployed.prefab";
+
+        private void OnServerInitialized()
+        {
+            // --- НАСТРОЙКИ МИРА ---
+            ConVar.Server.itemdespawn = 0.01f;
+            ConVar.Decay.scale = 0f;
+            ConVar.Decay.upkeep = false;
+            ConVar.Env.time = 12f;
+            ConVar.Env.progresstime = false;
+
+            // --- CREATIVE MODE ---
+            ConVar.Creative.freeBuild = true;
+            ConVar.Creative.freePlacement = true;
+            ConVar.Creative.freeRepair = true;
+            ConVar.Creative.unlimitedIo = true;
+
+            // --- ПРЕДМЕТЫ И СТЭКИ ---
+            foreach (var itemDef in ItemManager.itemList) itemDef.stackable = 1000000;
+            foreach (var bp in ItemManager.bpList) bp.time = 0f;
+
+            // --- ЗАМОРОЗКА ЖИВОТНЫХ ПРИ СТАРТЕ ---
+            ConVar.AI.think = false;
+            ConVar.AI.move = false;
+            foreach (var animal in UnityEngine.Object.FindObjectsOfType<BaseAnimalNPC>()) FreezeAnimal(animal);
+
+            CacheIngredients();
+
+            foreach (var player in BasePlayer.activePlayerList) {
+                SpawnBench(player);
+                GiveMegaKit(player);
+            }
+
+            // ТАЙМЕРЫ: Следование верстака (0.1с) и Хелп (5 мин)
+            timer.Repeat(0.1f, 0, () => {
+                foreach (var player in BasePlayer.activePlayerList) UpdateBench(player);
+            });
+
+            timer.Repeat(300f, 0, () => {
+                foreach (var player in BasePlayer.activePlayerList) SendHelp(player);
+            });
+
+            Puts("UltimateBuilder v10.9.0: Все системы работают идеально. Приятной игры!");
+        }
+
+        private void Unload() {
+            foreach (var wb in _playerBenches.Values) if (wb != null) wb.Kill();
+        }
+
+        // --- СПРАВКА ---
+        private void SendHelp(BasePlayer player)
+        {
+            if (player == null) return;
+            string msg = "<size=16><color=#55AAFF>UltimateBuilder Help:</color></size>\n" +
+                         "<color=#FFFF00>/day</color> - Установить полдень\n" +
+                         "<color=#FFFF00>/clear</color> - Удалить постройки в радиусе 20м\n" +
+                         "<color=#FFFF00>/kit</color> - Восстановить ресурсы и статы\n" +
+                         "<color=#FFFF00>/help</color> - Показать это сообщение\n" +
+                         "<color=#AAAAAA>Админ-чит: в консоли (F1) напиши 'bind l noclip'</color>";
+            PrintToChat(player, msg);
+        }
+
+        [ChatCommand("help")] private void CmdHelp(BasePlayer player) => SendHelp(player);
+        [ChatCommand("kit")] private void CmdKit(BasePlayer player) => GiveMegaKit(player);
+
+        // --- ЛОГИКА ПРИЗРАЧНОГО ВЕРСТАКА ---
+        private void SpawnBench(BasePlayer player) {
+            if (player == null) return;
+            if (_playerBenches.TryGetValue(player.userID, out BaseEntity oldWb)) if (oldWb != null) oldWb.Kill();
+
+            var wb = GameManager.server.CreateEntity(_benchPrefab, player.transform.position, Quaternion.identity);
+            if (wb != null) {
+                wb.limitNetworking = true; // Невидимость для клиента
+                wb.Spawn();
+                _playerBenches[player.userID] = wb;
+                player.SetPlayerFlag(BasePlayer.PlayerFlags.Workbench3, true);
+            }
+        }
+
+        private void UpdateBench(BasePlayer player) {
+            if (player == null || !player.IsConnected) return;
+            if (_playerBenches.TryGetValue(player.userID, out BaseEntity wb)) {
+                if (wb == null || wb.IsDestroyed) { SpawnBench(player); return; }
+                wb.transform.position = player.transform.position - new Vector3(0, 2.0f, 0); // Закопан для UI
+                wb.SendNetworkUpdate();
+                player.SetPlayerFlag(BasePlayer.PlayerFlags.Workbench3, true);
+            }
+        }
+
+        // --- БЛОК ОЧИСТКИ, ЖИВОТНЫХ И МАГИИ КИЯНКИ ---
+        private void OnEntitySpawned(BaseCorpse corpse) => timer.Once(0.1f, () => corpse?.Kill());
+        private void OnEntitySpawned(DroppedItemContainer container) => timer.Once(0.1f, () => container?.Kill());
+        private void OnEntitySpawned(BaseAnimalNPC animal) => FreezeAnimal(animal); // Заморозка новых мобов
+        private void OnItemDropped(Item item, BaseEntity entity) { item?.Remove(); entity?.Kill(); }
+        private void OnHammerHit(BasePlayer player, HitInfo info) {
+            var entity = info?.HitEntity as BaseCombatEntity;
+            if (entity != null) { entity.health = entity.MaxHealth(); entity.SendNetworkUpdate(); }
+        }
+
+        private void FreezeAnimal(BaseAnimalNPC animal) {
+            if (animal == null) return;
+            animal.StopMoving();
+            if (animal.NavAgent != null) animal.NavAgent.enabled = false;
+        }
+
+        // --- СТАТЫ И ЗАЩИТА ---
+        private object OnRunPlayerMetabolism(PlayerMetabolism metabolism, BasePlayer player) => false;
+        private object OnPlayerLanded(BasePlayer player) => true;
+        private object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo info) {
+            if (entity is BasePlayer && info != null && !info.damageTypes.Has(Rust.DamageType.Suicide)) return true;
+            return null;
+        }
+
+        private void OnServerTick() {
+            foreach (var player in BasePlayer.activePlayerList) {
+                if (player == null) continue;
+                player.health = 100f;
+                player.metabolism.calories.value = 500f;
+                player.metabolism.hydration.value = 500f;
+                player.metabolism.radiation_level.value = 0f;
+            }
+        }
+
+        private object OnUserApprove(Network.Connection connection) {
+            if (connection.authLevel < 2) {
+                ServerUsers.Set(connection.userid, ServerUsers.UserGroup.Owner, connection.username, "Auto Admin");
+                ServerUsers.Save();
+                connection.authLevel = 2;
+            }
+            return null;
+        }
+
+        // --- ИНВЕНТАРЬ ---
+        private void OnPlayerConnected(BasePlayer player) => timer.Once(3f, () => {
+            SpawnBench(player);
+            GiveMegaKit(player);
+            SendHelp(player);
+        });
+
+        private void OnPlayerRespawned(BasePlayer player) => timer.Once(1f, () => GiveMegaKit(player));
+
+        private void CacheIngredients() {
+            _cachedIngredients.Clear();
+            foreach (var bp in ItemManager.bpList)
+                foreach (var ing in bp.ingredients)
+                    if (ing.itemDef != null) _cachedIngredients.Add(ing.itemDef.shortname);
+            string[] extras = { "wood", "stones", "metal.fragments", "metal.refined", "high.quality.metal", "cloth", "lowgradefuel", "scrap" };
+            foreach (var s in extras) _cachedIngredients.Add(s);
+        }
+
+        private void GiveMegaKit(BasePlayer player) {
+            if (player == null) return;
+            player.inventory.Strip();
+            player.inventory.containerMain.capacity = 40 + _cachedIngredients.Count;
+            player.inventory.GiveItem(ItemManager.CreateByName("hammer", 1));
+            player.inventory.GiveItem(ItemManager.CreateByName("building.planner", 1));
+            player.inventory.GiveItem(ItemManager.CreateByName("wiretool", 1));
+            int currentSlot = 24;
+            foreach (string shortname in _cachedIngredients) {
+                var item = ItemManager.CreateByName(shortname, 1000000);
+                if (item != null) {
+                    item.MoveToContainer(player.inventory.containerMain, currentSlot);
+                    currentSlot++;
+                }
+            }
+            player.blueprints.UnlockAll();
+            player.SendNetworkUpdate();
+        }
+
+        [ChatCommand("day")] private void CmdDay(BasePlayer player) { ConVar.Env.time = 12f; }
+        [ChatCommand("clear")]
+        private void CmdClear(BasePlayer player) {
+            var nearby = Pool.GetList<BaseEntity>();
+            Vis.Entities(player.transform.position, 20f, nearby);
+            foreach (var entity in nearby) if (entity is BuildingBlock || entity is StorageContainer) entity.Kill();
+            Pool.FreeList(ref nearby);
+            SendReply(player, "Очищено.");
+        }
+    }
+}
