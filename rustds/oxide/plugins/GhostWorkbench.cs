@@ -1,55 +1,55 @@
+using System;
 using System.Collections.Generic;
-using UnityEngine;
 using Oxide.Core;
 
 namespace Oxide.Plugins
 {
-    [Info("GhostWorkbench", "Hezzl & Gemini", "1.0.0")]
+    [Info("GhostWorkbench", "Server", "3.2.0")]
     class GhostWorkbench : RustPlugin
     {
-        private void Loaded() => Puts($"{Title} v{Version}: Загружен (Mounted).");
+        private void Loaded() {
+            string msg = $"[{DateTime.Now:HH:mm:ss}] {Title} v{Version}: Mounted.";
+            Puts(msg);
+            PrintToChat(msg);
+        }
 
-        private Dictionary<ulong, BaseEntity> _playerBenches = new Dictionary<ulong, BaseEntity>();
-        private string _benchPrefab = "assets/prefabs/deployable/tier 3 workbench/workbench3.deployed.prefab";
+        private Dictionary<ItemBlueprint, int> _originalLevels = new Dictionary<ItemBlueprint, int>();
 
         private void OnServerInitialized()
         {
-            foreach (var player in BasePlayer.activePlayerList) SpawnBench(player);
-
-            timer.Repeat(0.1f, 0, () => {
-                foreach (var player in BasePlayer.activePlayerList) UpdateBench(player);
+            foreach (var bp in ItemManager.bpList) {
+                _originalLevels[bp] = bp.workbenchLevelRequired;
+                bp.workbenchLevelRequired = 0;
+            }
+            foreach (var player in BasePlayer.activePlayerList) ApplyFlag(player);
+            timer.Repeat(1f, 0, () => {
+                foreach (var player in BasePlayer.activePlayerList) ApplyFlag(player);
             });
-            
-            Puts("GhostWorkbench: Призрачные верстаки активированы.");
+            string msg = $"[{DateTime.Now:HH:mm:ss}] {Title} updated to v{Version}";
+            Puts(msg);
+            PrintToChat(msg);
         }
 
         private void Unload() {
-            Puts($"{Title} v{Version}: Выгружен (Unmounted).");
-            foreach (var wb in _playerBenches.Values) if (wb != null) wb.Kill();
-        }
-
-        private void OnPlayerConnected(BasePlayer player) => timer.Once(3f, () => SpawnBench(player));
-
-        private void SpawnBench(BasePlayer player) {
-            if (player == null) return;
-            if (_playerBenches.TryGetValue(player.userID, out BaseEntity oldWb)) if (oldWb != null) oldWb.Kill();
-
-            var wb = GameManager.server.CreateEntity(_benchPrefab, player.transform.position, Quaternion.identity);
-            if (wb != null) { 
-                wb.limitNetworking = true;
-                wb.Spawn();
-                _playerBenches[player.userID] = wb; 
-                player.SetPlayerFlag(BasePlayer.PlayerFlags.Workbench3, true);
+            foreach (var kvp in _originalLevels)
+                if (kvp.Key != null) kvp.Key.workbenchLevelRequired = kvp.Value;
+            foreach (var player in BasePlayer.activePlayerList) {
+                player.SetPlayerFlag(BasePlayer.PlayerFlags.Workbench3, false);
+                player.SendNetworkUpdate();
             }
+            string msg = $"[{DateTime.Now:HH:mm:ss}] {Title} v{Version}: Unmounted.";
+            Puts(msg);
+            PrintToChat(msg);
         }
 
-        private void UpdateBench(BasePlayer player) {
+        private void OnPlayerConnected(BasePlayer player) => timer.Once(3f, () => ApplyFlag(player));
+        private void OnPlayerRespawned(BasePlayer player) => ApplyFlag(player);
+
+        private void ApplyFlag(BasePlayer player) {
             if (player == null || !player.IsConnected) return;
-            if (_playerBenches.TryGetValue(player.userID, out BaseEntity wb)) {
-                if (wb == null || wb.IsDestroyed) { SpawnBench(player); return; }
-                wb.transform.position = player.transform.position - new Vector3(0, 2.0f, 0);
-                wb.SendNetworkUpdate();
+            if (!player.HasPlayerFlag(BasePlayer.PlayerFlags.Workbench3)) {
                 player.SetPlayerFlag(BasePlayer.PlayerFlags.Workbench3, true);
+                player.SendNetworkUpdate();
             }
         }
     }

@@ -1,14 +1,24 @@
+using System;
 using Oxide.Core;
 using Oxide.Core.Plugins;
 using Facepunch;
 
 namespace Oxide.Plugins
 {
-    [Info("ServerSettings", "Hezzl & Gemini", "1.0.0")]
+    [Info("ServerSettings", "Server", "1.0.0")]
     class ServerSettings : RustPlugin
     {
-        private void Loaded() => Puts($"{Title} v{Version}: Загружен (Mounted).");
-        private void Unload() => Puts($"{Title} v{Version}: Выгружен (Unmounted).");
+        private void Loaded() {
+            string msg = $"[{DateTime.Now:HH:mm:ss}] {Title} v{Version}: Mounted.";
+            Puts(msg);
+            PrintToChat(msg);
+        }
+
+        private void Unload() {
+            string msg = $"[{DateTime.Now:HH:mm:ss}] {Title} v{Version}: Unmounted.";
+            Puts(msg);
+            PrintToChat(msg);
+        }
 
         private void OnServerInitialized()
         {
@@ -20,15 +30,17 @@ namespace Oxide.Plugins
             ConVar.Env.progresstime = false;
             
             // --- ПРЕДМЕТЫ И СТЭКИ ---
-            foreach (var itemDef in ItemManager.itemList) itemDef.stackable = 1000000;
-            foreach (var bp in ItemManager.bpList) bp.time = 0f;
+            foreach (var itemDef in ItemManager.itemList) {
+                itemDef.stackable = 1000000;
+                if (itemDef.Blueprint != null) itemDef.Blueprint.time = 0f;
+            }
 
             // --- ЗАМОРОЗКА ЖИВОТНЫХ ---
             ConVar.AI.think = false;
             ConVar.AI.move = false;
             foreach (var animal in UnityEngine.Object.FindObjectsOfType<BaseAnimalNPC>()) FreezeAnimal(animal);
 
-            Puts("ServerSettings: Настройки мира и ИИ применены.");
+            Puts("ServerSettings: World and AI settings applied.");
         }
 
         private void OnEntitySpawned(BaseAnimalNPC animal) => FreezeAnimal(animal);
