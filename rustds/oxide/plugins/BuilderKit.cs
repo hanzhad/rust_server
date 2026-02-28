@@ -43,7 +43,7 @@ namespace Oxide.Plugins
             string[] extras = { "wood", "stones", "metal.fragments", "metal.refined", "high.quality.metal", "cloth", "lowgradefuel", "scrap" };
             foreach (var s in extras) _cachedIngredients.Add(s);
 
-            // Все виды патронов
+            // All ammo types
             foreach (var itemDef in ItemManager.itemList)
                 if (itemDef.category == ItemCategory.Ammunition) _cachedIngredients.Add(itemDef.shortname);
         }
@@ -54,7 +54,7 @@ namespace Oxide.Plugins
             player.inventory.containerMain.capacity = 40 + _cachedIngredients.Count;
             player.inventory.GiveItem(ItemManager.CreateByName("hammer", 1));
             player.inventory.GiveItem(ItemManager.CreateByName("building.planner", 1));
-            player.inventory.GiveItem(ItemManageдорr.CreateByName("wiretool", 1));
+            player.inventory.GiveItem(ItemManager.CreateByName("wiretool", 1));
             
             int currentSlot = 24; 
             foreach (string shortname in _cachedIngredients) {

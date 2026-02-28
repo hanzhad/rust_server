@@ -22,20 +22,20 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
-            // --- НАСТРОЙКИ МИРА ---
+            // --- WORLD SETTINGS ---
             ConVar.Server.itemdespawn = 0.01f;
             ConVar.Decay.scale = 0f;
             ConVar.Decay.upkeep = false;
             ConVar.Env.time = 12f;
             ConVar.Env.progresstime = false;
             
-            // --- ПРЕДМЕТЫ И СТЭКИ ---
+            // --- ITEMS AND STACKS ---
             foreach (var itemDef in ItemManager.itemList) {
                 itemDef.stackable = 1000000;
                 if (itemDef.Blueprint != null) itemDef.Blueprint.time = 0f;
             }
 
-            // --- ЗАМОРОЗКА ЖИВОТНЫХ ---
+            // --- FREEZE ANIMALS ---
             ConVar.AI.think = false;
             ConVar.AI.move = false;
             foreach (var animal in UnityEngine.Object.FindObjectsOfType<BaseAnimalNPC>()) FreezeAnimal(animal);

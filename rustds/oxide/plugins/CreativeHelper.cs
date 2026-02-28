@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using Oxide.Core;
 using Oxide.Core.Plugins;
@@ -35,7 +36,7 @@ namespace Oxide.Plugins
             Puts("CreativeHelper: Creative mode and helper tools activated.");
         }
 
-        // --- БЕСПЛАТНАЯ СТРОЙКА И АПГРЕЙД ---
+        // --- FREE BUILD AND UPGRADE ---
         private object OnStructureUpgrade(BuildingBlock block, BasePlayer player, BuildingGrade.Enum grade) => null;
         private object OnStructureRepair(BuildingBlock block, BasePlayer player) => null;
         private object CanAffordUpgrade(BuildingBlock block, BasePlayer player, BuildingGrade.Enum grade) => true;
@@ -92,6 +93,54 @@ namespace Oxide.Plugins
             block.SendNetworkUpdateImmediate();
         }
 
+        private Dictionary<string, string> _spawnAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
+            { "mini", "assets/content/vehicles/minicopter/minicopter.entity.prefab" },
+            { "scrap", "assets/content/vehicles/scrap heli carrier/scraptransporthelicopter.prefab" },
+            { "attack", "assets/content/vehicles/attackhelicopter/attackhelicopter.entity.prefab" },
+            { "boat", "assets/content/vehicles/boats/motorboat/motorboat.prefab" },
+            { "rhib", "assets/content/vehicles/boats/rhib/rhib.prefab" },
+            { "horse", "assets/rust.ai/agents/horse/horse.corpse.prefab" },
+            { "car1", "assets/content/vehicles/modularcar/car_chassis_2module.entity.prefab" },
+            { "car2", "assets/content/vehicles/modularcar/car_chassis_3module.entity.prefab" },
+            { "car3", "assets/content/vehicles/modularcar/car_chassis_4module.entity.prefab" },
+            { "sub1", "assets/content/vehicles/submarine/submarinesolo.entity.prefab" },
+            { "sub2", "assets/content/vehicles/submarine/submarineduo.entity.prefab" },
+            { "balloon", "assets/prefabs/deployable/hot air balloon/hotairballoon.prefab" },
+            { "snowmobile", "assets/content/vehicles/snowmobiles/snowmobile.prefab" },
+            { "tomaha", "assets/content/vehicles/snowmobiles/tomahasnowmobile.prefab" },
+        };
+
+        [ChatCommand("spawn")]
+        private void CmdSpawn(BasePlayer player, string cmd, string[] args) {
+            if (args.Length == 0) {
+                string list = "<size=14><color=#55AAFF>Available:</color></size>\n";
+                foreach (var kvp in _spawnAliases) list += $"<color=#FFFF00>{kvp.Key}</color>, ";
+                SendReply(player, list.TrimEnd(',', ' '));
+                return;
+            }
+            var name = args[0].ToLower();
+            string prefab;
+            if (!_spawnAliases.TryGetValue(name, out prefab)) {
+                // Try as raw prefab path
+                prefab = name;
+            }
+            var pos = player.transform.position + player.eyes.BodyForward() * 3f + Vector3.up * 1f;
+            var entity = GameManager.server.CreateEntity(prefab, pos);
+            if (entity == null) { SendReply(player, $"Unknown entity: {name}. Type /spawn for list."); return; }
+            entity.Spawn();
+            SendReply(player, $"Spawned: {name}");
+        }
+
+        [ChatCommand("restart")]
+        private void CmdRestart(BasePlayer player) {
+            PrintToChat("<color=#FF5555>Server restarting in 10 seconds! Saving...</color>");
+            ConsoleSystem.Run(ConsoleSystem.Option.Server, "server.save");
+            timer.Once(10f, () => {
+                ConsoleSystem.Run(ConsoleSystem.Option.Server, "server.save");
+                ConsoleSystem.Run(ConsoleSystem.Option.Server, "quit");
+            });
+        }
+
         [ChatCommand("help")]
         private void CmdHelp(BasePlayer player) => ShowHelp(player);
 
@@ -102,9 +151,16 @@ namespace Oxide.Plugins
                          "<color=#FFFF00>/clear</color> - Remove buildings in 20m radius\n" +
                          "<color=#FFFF00>/kit</color> - Refill resources and stats\n" +
                          "\n<size=14><color=#55AAFF>Binds (F1 console):</color></size>\n" +
-                         "<color=#FFFF00>bind z noclip</color> - Полёт\n" +
-                         "<color=#FFFF00>bind x entity.deleteby looking</color> - Удаление объекта\n" +
-                         "<color=#FFFF00>bind c chat.say /down</color> - Даунгрейд стены";
+                         "<color=#FFFF00>bind z noclip</color> - Fly mode\n" +
+                         "<color=#FFFF00>bind x entity.deleteby looking</color> - Delete object\n" +
+                         "<color=#FFFF00>bind c chat.say /down</color> - Downgrade wall\n" +
+                         "\n<size=14><color=#55AAFF>Spawn (/spawn name):</color></size>\n" +
+                         "<color=#FFFF00>mini</color> - Minicopter | <color=#FFFF00>scrap</color> - Scrap Heli | <color=#FFFF00>attack</color> - Attack Heli\n" +
+                         "<color=#FFFF00>boat</color> - Motor Boat | <color=#FFFF00>rhib</color> - RHIB | <color=#FFFF00>horse</color> - Horse\n" +
+                         "<color=#FFFF00>car1</color> - Car 2mod | <color=#FFFF00>car2</color> - Car 3mod | <color=#FFFF00>car3</color> - Car 4mod\n" +
+                         "<color=#FFFF00>sub1</color> - Solo Sub | <color=#FFFF00>sub2</color> - Duo Sub\n" +
+                         "<color=#FFFF00>balloon</color> - Hot Air Balloon | <color=#FFFF00>snowmobile</color> | <color=#FFFF00>tomaha</color>\n" +
+                         "<color=#FFFF00>/restart</color> - Save and restart server";
             PrintToChat(player, msg);
         }
     }
