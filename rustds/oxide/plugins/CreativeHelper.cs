@@ -68,6 +68,39 @@ namespace Oxide.Plugins
             SendReply(player, "Cleared.");
         }
 
+        [ChatCommand("tp")]
+        private void CmdTp(BasePlayer player, string cmd, string[] args) {
+            if (args.Length < 2) {
+                SendReply(player, "Usage: /tp x z  or  /tp x y z");
+                return;
+            }
+            float x, y, z;
+            if (args.Length >= 3) {
+                float.TryParse(args[0], out x);
+                float.TryParse(args[1], out y);
+                float.TryParse(args[2], out z);
+            } else {
+                float.TryParse(args[0], out x);
+                float.TryParse(args[1], out z);
+                y = TerrainMeta.HeightMap.GetHeight(new Vector3(x, 0, z)) + 1f;
+            }
+            player.Teleport(new Vector3(x, y, z));
+            SendReply(player, $"Teleported to {x:F0}, {y:F0}, {z:F0}");
+        }
+
+        [ChatCommand("tpm")]
+        private void CmdTpMarker(BasePlayer player) {
+            var notes = player.State.pointsOfInterest;
+            if (notes == null || notes.Count == 0) {
+                SendReply(player, "Place a marker on map first (right click).");
+                return;
+            }
+            var marker = notes[notes.Count - 1].worldPosition;
+            float y = TerrainMeta.HeightMap.GetHeight(marker) + 1f;
+            player.Teleport(new Vector3(marker.x, y, marker.z));
+            SendReply(player, $"Teleported to marker: {marker.x:F0}, {y:F0}, {marker.z:F0}");
+        }
+
         [ChatCommand("remove")]
         private void CmdRemove(BasePlayer player) {
             RaycastHit hit;
@@ -143,13 +176,41 @@ namespace Oxide.Plugins
             var entity = GameManager.server.CreateEntity(prefab, pos);
             if (entity == null) { SendReply(player, $"Unknown entity: {name}. Type /spawn for list."); return; }
             entity.Spawn();
-            // Fill fuel tank
-            var storage = entity.GetComponentInChildren<StorageContainer>();
-            if (storage != null) {
-                var fuel = ItemManager.CreateByName("lowgradefuel", 50000);
-                if (fuel != null) fuel.MoveToContainer(storage.inventory);
-            }
+            var spawnedEntity = entity;
+            timer.Once(0.5f, () => {
+                if (spawnedEntity == null || spawnedEntity.IsDestroyed) return;
+                FillFuel(spawnedEntity);
+            });
             SendReply(player, $"Spawned: {name}");
+        }
+
+        private void FillFuel(BaseEntity entity) {
+            if (entity.children == null) return;
+            bool fuelFilled = false;
+            foreach (var child in entity.children) {
+                if (child == null) continue;
+                var storage = child as StorageContainer;
+                if (storage == null) continue;
+                Puts($"[Spawn Debug] child: {storage.ShortPrefabName}");
+                if (storage.ShortPrefabName.Contains("fuel")) {
+                    storage.inventory.Clear();
+                    var fuel = ItemManager.CreateByName("lowgradefuel", 50000);
+                    if (fuel != null) fuel.MoveToContainer(storage.inventory);
+                    fuelFilled = true;
+                } else {
+                    // Fill any other storage (ammo etc)
+                    storage.inventory.Clear();
+                    var ammo = ItemManager.CreateByName("ammo.rocket.hv", 500);
+                    if (ammo != null) ammo.MoveToContainer(storage.inventory);
+                }
+            }
+            if (!fuelFilled) {
+                var storage = entity.GetComponentInChildren<StorageContainer>();
+                if (storage != null) {
+                    var fuel = ItemManager.CreateByName("lowgradefuel", 50000);
+                    if (fuel != null) fuel.MoveToContainer(storage.inventory);
+                }
+            }
         }
 
         [ChatCommand("restart")]
@@ -162,6 +223,16 @@ namespace Oxide.Plugins
             });
         }
 
+        [ChatCommand("stop")]
+        private void CmdStop(BasePlayer player) {
+            PrintToChat("<color=#FF5555>Server shutting down in 5 seconds! Saving...</color>");
+            ConsoleSystem.Run(ConsoleSystem.Option.Server, "server.save");
+            timer.Once(5f, () => {
+                ConsoleSystem.Run(ConsoleSystem.Option.Server, "server.save");
+                ConsoleSystem.Run(ConsoleSystem.Option.Server, "quit 0");
+            });
+        }
+
         [ChatCommand("help")]
         private void CmdHelp(BasePlayer player) => ShowHelp(player);
 
@@ -171,9 +242,11 @@ namespace Oxide.Plugins
                          "<color=#FFFF00>/day</color> - Set time to noon\n" +
                          "<color=#FFFF00>/clear</color> - Remove buildings in 20m radius\n" +
                          "<color=#FFFF00>/kit</color> - Refill resources and stats\n" +
+                         "<color=#FFFF00>/tp x z</color> - Teleport to coords\n" +
+                         "<color=#FFFF00>/tpm</color> - Teleport to map marker\n" +
                          "\n<size=14><color=#55AAFF>Binds (F1 console):</color></size>\n" +
                          "<color=#FFFF00>bind z noclip</color> - Fly mode\n" +
-                         "<color=#FFFF00>bind c "ent kill"</color> - Delete object\n" +
+                         "<color=#FFFF00>bind c 'ent kill'</color> - Delete object\n" +
                          "<color=#FFFF00>bind u chat.say /down</color> - Downgrade wall\n" +
                          "\n<size=14><color=#55AAFF>Spawn (/spawn name):</color></size>\n" +
                          "<color=#FFFF00>mini</color> - Minicopter | <color=#FFFF00>scrap</color> - Scrap Heli | <color=#FFFF00>attack</color> - Attack Heli\n" +

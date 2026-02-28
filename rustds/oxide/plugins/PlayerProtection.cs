@@ -44,6 +44,7 @@ namespace Oxide.Plugins
 
         private object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo info) {
             if (entity is BasePlayer && info != null && !info.damageTypes.Has(Rust.DamageType.Suicide)) return true;
+            if (entity is BaseVehicle) return true;
             return null;
         }
     }

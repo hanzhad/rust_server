@@ -3,15 +3,21 @@
 
 cd /d "%~dp0\rustds"
 
-RustDedicated.exe -batchmode -nographics ^
- +server.identity "build_server" ^
- +server.secure 0 ^
- +server.eac 0 ^
- +server.unofficial 1 ^
- +rcon.port 28016 ^
- +rcon.password "qwery123456789Q!Q" ^
- +rcon.web 1 ^
- -logFile "logs.txt"
+set "ARGS=-batchmode -nographics -logFile logs.txt"
+
+for /f "usebackq tokens=* delims=" %%a in ("%~dp0server.cfg") do (
+    set "line=%%a"
+    if not "%%a"=="" call set "ARGS=%%ARGS%% +%%a"
+)
+
+echo Starting server with: %ARGS%
+RustDedicated.exe %ARGS%
+
+if %ERRORLEVEL% EQU 0 (
+    echo Server stopped.
+    pause
+    exit
+)
 
 echo.
 echo Server closed! Restart in 10 sec...
