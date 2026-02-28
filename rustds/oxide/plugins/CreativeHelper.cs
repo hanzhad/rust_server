@@ -68,6 +68,21 @@ namespace Oxide.Plugins
             SendReply(player, "Cleared.");
         }
 
+        [ChatCommand("remove")]
+        private void CmdRemove(BasePlayer player) {
+            RaycastHit hit;
+            if (!Physics.Raycast(player.eyes.HeadRay(), out hit, 10f)) {
+                SendReply(player, "Nothing in sight.");
+                return;
+            }
+            var entity = hit.GetEntity();
+            if (entity == null) {
+                SendReply(player, "No entity found.");
+                return;
+            }
+            entity.Kill();
+        }
+
         [ChatCommand("down")]
         private void CmdDowngrade(BasePlayer player) {
             RaycastHit hit;
@@ -128,6 +143,12 @@ namespace Oxide.Plugins
             var entity = GameManager.server.CreateEntity(prefab, pos);
             if (entity == null) { SendReply(player, $"Unknown entity: {name}. Type /spawn for list."); return; }
             entity.Spawn();
+            // Fill fuel tank
+            var storage = entity.GetComponentInChildren<StorageContainer>();
+            if (storage != null) {
+                var fuel = ItemManager.CreateByName("lowgradefuel", 50000);
+                if (fuel != null) fuel.MoveToContainer(storage.inventory);
+            }
             SendReply(player, $"Spawned: {name}");
         }
 
@@ -152,8 +173,8 @@ namespace Oxide.Plugins
                          "<color=#FFFF00>/kit</color> - Refill resources and stats\n" +
                          "\n<size=14><color=#55AAFF>Binds (F1 console):</color></size>\n" +
                          "<color=#FFFF00>bind z noclip</color> - Fly mode\n" +
-                         "<color=#FFFF00>bind x entity.deleteby looking</color> - Delete object\n" +
-                         "<color=#FFFF00>bind c chat.say /down</color> - Downgrade wall\n" +
+                         "<color=#FFFF00>bind c "ent kill"</color> - Delete object\n" +
+                         "<color=#FFFF00>bind u chat.say /down</color> - Downgrade wall\n" +
                          "\n<size=14><color=#55AAFF>Spawn (/spawn name):</color></size>\n" +
                          "<color=#FFFF00>mini</color> - Minicopter | <color=#FFFF00>scrap</color> - Scrap Heli | <color=#FFFF00>attack</color> - Attack Heli\n" +
                          "<color=#FFFF00>boat</color> - Motor Boat | <color=#FFFF00>rhib</color> - RHIB | <color=#FFFF00>horse</color> - Horse\n" +
