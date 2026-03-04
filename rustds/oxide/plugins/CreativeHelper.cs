@@ -233,6 +233,19 @@ namespace Oxide.Plugins
             });
         }
 
+        [ChatCommand("chop")]
+        private void CmdChop(BasePlayer player, string cmd, string[] args) {
+            float radius = 50f;
+            if (args.Length > 0) float.TryParse(args[0], out radius);
+            radius = Mathf.Clamp(radius, 1f, 500f);
+            var nearby = Pool.GetList<TreeEntity>();
+            Vis.Entities(player.transform.position, radius, nearby);
+            int count = nearby.Count;
+            foreach (var tree in nearby) if (tree != null && !tree.IsDestroyed) tree.Kill();
+            Pool.FreeList(ref nearby);
+            SendReply(player, $"Chopped <color=#FFFF00>{count}</color> trees in <color=#FFFF00>{radius}m</color> radius.");
+        }
+
         [ChatCommand("help")]
         private void CmdHelp(BasePlayer player) => ShowHelp(player);
 
@@ -241,6 +254,7 @@ namespace Oxide.Plugins
             string msg = "<size=16><color=#55AAFF>Builder Help:</color></size>\n" +
                          "<color=#FFFF00>/day</color> - Set time to noon\n" +
                          "<color=#FFFF00>/clear</color> - Remove buildings in 20m radius\n" +
+                         "<color=#FFFF00>/chop [radius]</color> - Chop all trees (default 50m)\n" +
                          "<color=#FFFF00>/kit</color> - Refill resources and stats\n" +
                          "<color=#FFFF00>/tp x z</color> - Teleport to coords\n" +
                          "<color=#FFFF00>/tpm</color> - Teleport to map marker\n" +

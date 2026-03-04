@@ -17,6 +17,8 @@ rustds/*
 !rustds/steam_appid.txt
 !rustds/oxide/
 !rustds/server/
+!rustds/HarmonyMods/
+!rustds/HarmonyMods/**
 
 rustds/oxide/*
 !rustds/oxide/plugins/
