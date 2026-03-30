@@ -10,6 +10,7 @@ namespace Oxide.Plugins
     [Info("CreativeHelper", "Server", "1.0.0")]
     class CreativeHelper : RustPlugin
     {
+        private Dictionary<ulong, BuildingGrade.Enum> _autoUpgrade = new Dictionary<ulong, BuildingGrade.Enum>();
         private void Loaded() {
             string msg = $"[{DateTime.Now:HH:mm:ss}] {Title} v{Version}: Mounted.";
             Puts(msg);
@@ -44,6 +45,57 @@ namespace Oxide.Plugins
         private object OnPayForPlacement(BasePlayer player, Planner planner, Construction component) => false;
         private object OnPayForUpgrade(BasePlayer player, BuildingBlock block, ConstructionGrade gradeTarget) => false;
 
+
+        private void OnEntityBuilt(Planner planner, GameObject obj)
+        {
+            var player = planner?.GetOwnerPlayer();
+            if (player == null) return;
+            if (!_autoUpgrade.ContainsKey(player.userID)) return;
+            var block = obj?.GetComponent<BuildingBlock>();
+            if (block == null) return;
+            var targetGrade = _autoUpgrade[player.userID];
+            if (block.grade >= targetGrade) return;
+            timer.Once(0.1f, () => {
+                if (block == null || block.IsDestroyed) return;
+                block.SetGrade(targetGrade);
+                block.SetHealthToMax();
+                block.UpdateSkin(true);
+                block.UpdateSurroundingEntities();
+                block.SendNetworkUpdateImmediate();
+            });
+        }
+
+        private static string[] _gradeNames = { "Twigs", "Wood", "Stone", "Metal", "HQM" };
+
+        [ChatCommand("up")]
+        private void CmdAutoUp(BasePlayer player, string cmd, string[] args) {
+            if (args.Length == 0) {
+                if (_autoUpgrade.ContainsKey(player.userID)) {
+                    _autoUpgrade.Remove(player.userID);
+                    SendReply(player, "Auto-upgrade <color=#FF5555>OFF</color>");
+                } else {
+                    SendReply(player, "Usage: <color=#FFFF00>/up 1-4</color>  (1=Wood 2=Stone 3=Metal 4=HQM, 0=off)");
+                }
+                return;
+            }
+            string arg = args[0].ToLower();
+            BuildingGrade.Enum grade;
+            switch (arg) {
+                case "0": case "off":
+                    _autoUpgrade.Remove(player.userID);
+                    SendReply(player, "Auto-upgrade <color=#FF5555>OFF</color>");
+                    return;
+                case "1": case "wood": grade = BuildingGrade.Enum.Wood; break;
+                case "2": case "stone": grade = BuildingGrade.Enum.Stone; break;
+                case "3": case "metal": grade = BuildingGrade.Enum.Metal; break;
+                case "4": case "hqm": case "armored": grade = BuildingGrade.Enum.TopTier; break;
+                default:
+                    SendReply(player, "Usage: <color=#FFFF00>/up 1-4</color>  (1=Wood 2=Stone 3=Metal 4=HQM, 0=off)");
+                    return;
+            }
+            _autoUpgrade[player.userID] = grade;
+            SendReply(player, $"Auto-upgrade <color=#55FF55>ON</color> → <color=#FFFF00>{_gradeNames[(int)grade]}</color>");
+        }
 
         private void OnEntitySpawned(BaseNetworkable entity) {
             if (entity is BaseCorpse corpse) timer.Once(0.1f, () => corpse?.Kill());
@@ -246,6 +298,18 @@ namespace Oxide.Plugins
             SendReply(player, $"Chopped <color=#FFFF00>{count}</color> trees in <color=#FFFF00>{radius}m</color> radius.");
         }
 
+        [ChatCommand("bags")]
+        private void CmdBags(BasePlayer player) {
+            int count = 0;
+            foreach (var bag in UnityEngine.Object.FindObjectsOfType<SleepingBag>()) {
+                if (bag == null || bag.IsDestroyed) continue;
+                if (bag.OwnerID != player.userID) continue;
+                bag.Kill();
+                count++;
+            }
+            SendReply(player, $"Removed <color=#FFFF00>{count}</color> of your sleeping bags.");
+        }
+
         [ChatCommand("help")]
         private void CmdHelp(BasePlayer player) => ShowHelp(player);
 
@@ -255,20 +319,25 @@ namespace Oxide.Plugins
                          "<color=#FFFF00>/day</color> - Set time to noon\n" +
                          "<color=#FFFF00>/clear</color> - Remove buildings in 20m radius\n" +
                          "<color=#FFFF00>/chop [radius]</color> - Chop all trees (default 50m)\n" +
+                         "<color=#FFFF00>/bags</color> - Remove all your sleeping bags\n" +
                          "<color=#FFFF00>/kit</color> - Refill resources and stats\n" +
                          "<color=#FFFF00>/tp x z</color> - Teleport to coords\n" +
                          "<color=#FFFF00>/tpm</color> - Teleport to map marker\n" +
+                         "<color=#FFFF00>/remove</color> - Delete entity you look at\n" +
+                         "<color=#FFFF00>/down</color> - Downgrade block you look at\n" +
+                         "<color=#FFFF00>/up 1-4</color> - Auto-upgrade (1=Wood 2=Stone 3=Metal 4=HQM 0=off)\n" +
+                         "<color=#FFFF00>/cost</color> - Building/vehicle resource cost\n" +
+                         "<color=#FFFF00>/resetspeed</color> - Reset max speed counter\n" +
                          "\n<size=14><color=#55AAFF>Binds (F1 console):</color></size>\n" +
                          "<color=#FFFF00>bind z noclip</color> - Fly mode\n" +
                          "<color=#FFFF00>bind c 'ent kill'</color> - Delete object\n" +
-                         "<color=#FFFF00>bind u chat.say /down</color> - Downgrade wall\n" +
                          "\n<size=14><color=#55AAFF>Spawn (/spawn name):</color></size>\n" +
                          "<color=#FFFF00>mini</color> - Minicopter | <color=#FFFF00>scrap</color> - Scrap Heli | <color=#FFFF00>attack</color> - Attack Heli\n" +
                          "<color=#FFFF00>boat</color> - Motor Boat | <color=#FFFF00>rhib</color> - RHIB | <color=#FFFF00>horse</color> - Horse\n" +
                          "<color=#FFFF00>car1</color> - Car 2mod | <color=#FFFF00>car2</color> - Car 3mod | <color=#FFFF00>car3</color> - Car 4mod\n" +
                          "<color=#FFFF00>sub1</color> - Solo Sub | <color=#FFFF00>sub2</color> - Duo Sub\n" +
                          "<color=#FFFF00>balloon</color> - Hot Air Balloon | <color=#FFFF00>snowmobile</color> | <color=#FFFF00>tomaha</color>\n" +
-                         "<color=#FFFF00>/restart</color> - Save and restart server";
+                         "\n<color=#FFFF00>/restart</color> - Save and restart | <color=#FFFF00>/stop</color> - Shutdown";
             PrintToChat(player, msg);
         }
     }
